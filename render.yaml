@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: bite-check
+    runtime: node
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: VOCAL_BRIDGE_API_KEY
+        sync: false

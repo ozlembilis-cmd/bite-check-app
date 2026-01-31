@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bite Check - Voice Calorie Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.6.1/dist/livekit-client.umd.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background-color: #faf9f7;
+      background-image: url('bg-pattern.png');
+      background-repeat: repeat;
+      background-size: 400px;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      position: relative;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(255, 255, 255, 0.75);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      background: white;
+      border-radius: 24px;
+      padding: 40px;
+      max-width: 420px;
+      width: 100%;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+      text-align: center;
+    }
+
+    .logo {
+      font-size: 48px;
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      color: #1a1a2e;
+      font-size: 28px;
+      margin-bottom: 8px;
+    }
+
+    .tagline {
+      color: #666;
+      font-size: 14px;
+      margin-bottom: 32px;
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 20px;
+      background: #f5f5f7;
+      border-radius: 12px;
+      margin-bottom: 24px;
+      font-size: 14px;
+      color: #666;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #ccc;
+    }
+
+    .status-dot.connected {
+      background: #34c759;
+      animation: pulse 2s infinite;
+    }
+
+    .status-dot.connecting {
+      background: #ff9500;
+      animation: pulse 0.5s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .call-button {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      font-size: 48px;
+      transition: all 0.3s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 24px;
+    }
+
+    .call-button.start {
+      background: linear-gradient(135deg, #34c759 0%, #30d158 100%);
+      box-shadow: 0 8px 24px rgba(52, 199, 89, 0.4);
+    }
+
+    .call-button.start:hover {
+      transform: scale(1.05);
+      box-shadow: 0 12px 32px rgba(52, 199, 89, 0.5);
+    }
+
+    .call-button.end {
+      background: linear-gradient(135deg, #ff3b30 0%, #ff453a 100%);
+      box-shadow: 0 8px 24px rgba(255, 59, 48, 0.4);
+    }
+
+    .call-button.end:hover {
+      transform: scale(1.05);
+      box-shadow: 0 12px 32px rgba(255, 59, 48, 0.5);
+    }
+
+    .call-button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .controls {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      margin-bottom: 24px;
+    }
+
+    .control-btn {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: none;
+      background: #f5f5f7;
+      cursor: pointer;
+      font-size: 24px;
+      transition: all 0.2s ease;
+    }
+
+    .control-btn:hover {
+      background: #e5e5e7;
+    }
+
+    .control-btn.muted {
+      background: #ff3b30;
+      color: white;
+    }
+
+    .control-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .instructions {
+      color: #888;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .visualizer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 40px;
+      margin-bottom: 24px;
+    }
+
+    .bar {
+      width: 4px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      border-radius: 2px;
+      transition: height 0.1s ease;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .meals-section {
+      margin-top: 32px;
+      border-top: 1px solid #eee;
+      padding-top: 24px;
+    }
+
+    .meals-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .meals-header h2 {
+      font-size: 18px;
+      color: #1a1a2e;
+    }
+
+    .total-calories {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .add-meal-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .add-meal-form input {
+      flex: 1;
+      padding: 12px 16px;
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .add-meal-form input:focus {
+      border-color: #667eea;
+    }
+
+    .add-meal-btn {
+      padding: 12px 20px;
+      background: linear-gradient(135deg, #34c759 0%, #30d158 100%);
+      color: white;
+      border: none;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .add-meal-btn:hover {
+      transform: scale(1.02);
+      box-shadow: 0 4px 12px rgba(52, 199, 89, 0.3);
+    }
+
+    .meals-list {
+      list-style: none;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+
+    .meal-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      background: #f5f5f7;
+      border-radius: 12px;
+      margin-bottom: 8px;
+      animation: slideIn 0.3s ease;
+    }
+
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateY(-10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .meal-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+    }
+
+    .meal-icon {
+      font-size: 24px;
+    }
+
+    .meal-details {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .meal-name {
+      font-weight: 600;
+      color: #1a1a2e;
+      font-size: 14px;
+    }
+
+    .meal-time {
+      color: #999;
+      font-size: 11px;
+    }
+
+    .remove-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: none;
+      background: #ff3b30;
+      color: white;
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s, background 0.2s;
+    }
+
+    .remove-btn:hover {
+      transform: scale(1.1);
+      background: #ff453a;
+    }
+
+    .empty-state {
+      color: #999;
+      font-size: 14px;
+      padding: 24px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="logo">🍎</div>
+    <h1>Bite Check</h1>
+    <p class="tagline">Your friendly voice calorie tracker — no judgment!</p>
+
+    <div class="status">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusText">Ready to chat</span>
+    </div>
+
+    <div class="visualizer hidden" id="visualizer">
+      <div class="bar" style="height: 8px;"></div>
+      <div class="bar" style="height: 16px;"></div>
+      <div class="bar" style="height: 24px;"></div>
+      <div class="bar" style="height: 32px;"></div>
+      <div class="bar" style="height: 24px;"></div>
+      <div class="bar" style="height: 16px;"></div>
+      <div class="bar" style="height: 8px;"></div>
+    </div>
+
+    <button class="call-button start" id="callButton">
+      🎙️
+    </button>
+
+    <div class="controls">
+      <button class="control-btn" id="muteBtn" disabled title="Mute/Unmute">
+        🎤
+      </button>
+    </div>
+
+    <p class="instructions">
+      Tap the button to start talking with Bite Check.<br>
+      Tell me what you ate and I'll help track calories!
+    </p>
+
+    <div class="meals-section">
+      <div class="meals-header">
+        <h2>Today's Meals</h2>
+        <span class="total-calories" id="totalCalories">0 cal</span>
+      </div>
+
+      <form class="add-meal-form" id="addMealForm">
+        <input type="text" id="mealName" placeholder="What did you eat?" required>
+        <button type="submit" class="add-meal-btn">Add</button>
+      </form>
+
+      <ul class="meals-list" id="mealsList">
+        <li class="empty-state" id="emptyState">No meals logged yet. Start tracking!</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    const { Room, RoomEvent, Track, DataPacket_Kind } = LivekitClient;
+
+    let room = null;
+    let isMuted = false;
+    let recognition = null;
+    let spokenMeals = [];
+
+    const callButton = document.getElementById('callButton');
+    const muteBtn = document.getElementById('muteBtn');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const visualizer = document.getElementById('visualizer');
+    const bars = visualizer.querySelectorAll('.bar');
+
+    function updateStatus(status, text) {
+      statusDot.className = 'status-dot ' + status;
+      statusText.textContent = text;
+    }
+
+    // Speech recognition to capture user's spoken meals
+    function setupSpeechRecognition() {
+      if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+        console.log('Speech recognition not supported');
+        return;
+      }
+
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.lang = 'en-US';
+
+      recognition.onresult = (event) => {
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            const text = event.results[i][0].transcript.toLowerCase();
+            console.log('User said:', text);
+
+            // Extract food items from speech
+            const foodKeywords = ['had', 'ate', 'eaten', 'drink', 'drank', 'having', 'eating', 'just had', 'i had', 'i ate'];
+            for (const keyword of foodKeywords) {
+              if (text.includes(keyword)) {
+                // Extract what comes after the keyword
+                const parts = text.split(keyword);
+                if (parts[1]) {
+                  let food = parts[1].trim()
+                    .replace(/^(a|an|some|the)\s+/i, '')
+                    .replace(/\s+(for breakfast|for lunch|for dinner|today|yesterday|this morning|tonight).*$/i, '')
+                    .replace(/[.!?,].*$/, '')
+                    .trim();
+
+                  if (food.length > 2 && food.length < 50 && !spokenMeals.includes(food)) {
+                    spokenMeals.push(food);
+                    addMeal(food);
+                    console.log('Auto-logged meal:', food);
+                  }
+                }
+              }
+            }
+          }
+        }
+      };
+
+      recognition.onerror = (event) => {
+        console.log('Speech recognition error:', event.error);
+      };
+
+      recognition.onend = () => {
+        // Restart if still in call
+        if (room && room.state === 'connected' && !isMuted) {
+          try {
+            recognition.start();
+          } catch (e) {}
+        }
+      };
+    }
+
+    function startSpeechRecognition() {
+      if (recognition) {
+        try {
+          spokenMeals = [];
+          recognition.start();
+          console.log('Speech recognition started');
+        } catch (e) {
+          console.log('Could not start speech recognition:', e);
+        }
+      }
+    }
+
+    function stopSpeechRecognition() {
+      if (recognition) {
+        try {
+          recognition.stop();
+        } catch (e) {}
+      }
+    }
+
+    // Initialize speech recognition
+    setupSpeechRecognition();
+
+    function animateVisualizer() {
+      if (!room || room.state !== 'connected') return;
+
+      bars.forEach(bar => {
+        const height = Math.random() * 32 + 8;
+        bar.style.height = height + 'px';
+      });
+
+      requestAnimationFrame(() => {
+        setTimeout(animateVisualizer, 100);
+      });
+    }
+
+    async function startCall() {
+      try {
+        callButton.disabled = true;
+        updateStatus('connecting', 'Connecting...');
+
+        // Get token from backend
+        const response = await fetch('/api/voice-token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ participant_name: 'User' })
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to get voice token');
+        }
+
+        const { livekit_url, token } = await response.json();
+
+        // Create and configure room
+        room = new Room({
+          audioCaptureDefaults: {
+            autoGainControl: true,
+            echoCancellation: true,
+            noiseSuppression: true,
+          },
+        });
+
+        // Handle agent audio
+        room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+          if (track.kind === Track.Kind.Audio) {
+            const audioElement = track.attach();
+            audioElement.id = 'agent-audio';
+            document.body.appendChild(audioElement);
+          }
+        });
+
+        room.on(RoomEvent.TrackUnsubscribed, (track) => {
+          track.detach().forEach(el => el.remove());
+        });
+
+        room.on(RoomEvent.Disconnected, () => {
+          endCall();
+        });
+
+        // Listen for data messages from agent (meal logging)
+        room.on(RoomEvent.DataReceived, (payload, participant, kind, topic) => {
+          try {
+            const decoder = new TextDecoder();
+            const message = decoder.decode(payload);
+            console.log('Agent data received:', message, 'topic:', topic);
+
+            // Try to parse as JSON
+            const data = JSON.parse(message);
+
+            // Check if it's a meal log message
+            if (data.type === 'meal' || data.food || data.meal) {
+              const mealName = data.food || data.meal || data.name || data.item;
+              if (mealName) {
+                addMeal(mealName);
+                console.log('Meal logged from agent:', mealName);
+              }
+            }
+          } catch (e) {
+            // Not JSON or parsing error - check if it's a plain text meal
+            const text = new TextDecoder().decode(payload);
+            console.log('Agent message (non-JSON):', text);
+          }
+        });
+
+        // Listen for transcription events
+        room.on(RoomEvent.TranscriptionReceived, (segments, participant) => {
+          console.log('Transcription received:', segments);
+          segments.forEach(segment => {
+            if (segment.final && segment.text) {
+              console.log('Final transcription:', segment.text);
+              // Check if agent is confirming a meal was logged
+              const text = segment.text.toLowerCase();
+              if (text.includes('logged') || text.includes('added') || text.includes('recorded')) {
+                // Extract potential food items mentioned
+                const foodPatterns = /(?:logged|added|recorded|got it)[,:]?\s*(?:your\s+)?([a-zA-Z\s]+?)(?:\s+(?:at|for|with)\s+|[.!]|$)/i;
+                const match = segment.text.match(foodPatterns);
+                if (match && match[1]) {
+                  const mealName = match[1].trim();
+                  if (mealName.length > 2 && mealName.length < 50) {
+                    addMeal(mealName);
+                  }
+                }
+              }
+            }
+          });
+        });
+
+        // Connect to room
+        await room.connect(livekit_url, token);
+
+        // Enable microphone
+        await room.localParticipant.setMicrophoneEnabled(true);
+
+        // Update UI for connected state
+        hadActiveCall = true;
+        updateStatus('connected', 'Connected - Speak now!');
+        callButton.className = 'call-button end';
+        callButton.innerHTML = '📞';
+        callButton.disabled = false;
+        muteBtn.disabled = false;
+        visualizer.classList.remove('hidden');
+        animateVisualizer();
+
+        // Start speech recognition to capture meals
+        startSpeechRecognition();
+
+      } catch (error) {
+        console.error('Failed to start call:', error);
+        updateStatus('', 'Connection failed. Try again.');
+        callButton.disabled = false;
+        endCall();
+      }
+    }
+
+    let hadActiveCall = false;
+
+    async function endCall() {
+      const wasConnected = room && room.state === 'connected';
+
+      // Stop speech recognition
+      stopSpeechRecognition();
+
+      if (room) {
+        await room.disconnect();
+        room = null;
+      }
+
+      // Remove any audio elements
+      document.querySelectorAll('#agent-audio').forEach(el => el.remove());
+
+      // Reset UI
+      callButton.className = 'call-button start';
+      callButton.innerHTML = '🎙️';
+      callButton.disabled = false;
+      muteBtn.disabled = true;
+      muteBtn.className = 'control-btn';
+      muteBtn.innerHTML = '🎤';
+      isMuted = false;
+      visualizer.classList.add('hidden');
+
+      // If we had an active call, prompt to add meals
+      if (wasConnected || hadActiveCall) {
+        hadActiveCall = false;
+        updateStatus('', 'Call ended - Add your meals below!');
+        mealNameInput.focus();
+        mealNameInput.placeholder = 'What did you eat? Add it here!';
+        setTimeout(() => {
+          mealNameInput.placeholder = 'What did you eat?';
+        }, 5000);
+      } else {
+        updateStatus('', 'Ready to chat');
+      }
+    }
+
+    async function toggleMute() {
+      if (!room) return;
+
+      isMuted = !isMuted;
+      await room.localParticipant.setMicrophoneEnabled(!isMuted);
+
+      // Also toggle speech recognition
+      if (isMuted) {
+        stopSpeechRecognition();
+      } else {
+        startSpeechRecognition();
+      }
+
+      muteBtn.className = isMuted ? 'control-btn muted' : 'control-btn';
+      muteBtn.innerHTML = isMuted ? '🔇' : '🎤';
+    }
+
+    callButton.addEventListener('click', () => {
+      if (room && room.state === 'connected') {
+        endCall();
+      } else {
+        startCall();
+      }
+    });
+
+    muteBtn.addEventListener('click', toggleMute);
+
+    // Meals Management
+    const mealsList = document.getElementById('mealsList');
+    const addMealForm = document.getElementById('addMealForm');
+    const mealNameInput = document.getElementById('mealName');
+    const totalCaloriesEl = document.getElementById('totalCalories');
+
+    // Food icons based on keywords
+    const foodIcons = {
+      coffee: '☕', latte: '☕', espresso: '☕', cappuccino: '☕',
+      burger: '🍔', hamburger: '🍔',
+      pizza: '🍕',
+      salad: '🥗', greens: '🥗',
+      chicken: '🍗', wings: '🍗',
+      fish: '🐟', salmon: '🐟', tuna: '🐟',
+      rice: '🍚',
+      pasta: '🍝', spaghetti: '🍝', noodles: '🍝',
+      bread: '🍞', toast: '🍞', sandwich: '🥪',
+      egg: '🥚', eggs: '🥚', omelette: '🥚',
+      fruit: '🍎', apple: '🍎', banana: '🍌', orange: '🍊',
+      cake: '🍰', dessert: '🍰', pie: '🥧',
+      ice: '🍦', icecream: '🍦',
+      cookie: '🍪', cookies: '🍪',
+      chocolate: '🍫',
+      soda: '🥤', drink: '🥤', juice: '🧃',
+      beer: '🍺', wine: '🍷',
+      taco: '🌮', burrito: '🌯',
+      sushi: '🍣',
+      soup: '🍲', stew: '🍲',
+      steak: '🥩', meat: '🥩', beef: '🥩',
+      fries: '🍟',
+      donut: '🍩', doughnut: '🍩',
+      water: '💧',
+      tea: '🍵',
+      milk: '🥛', smoothie: '🥛',
+      avocado: '🥑',
+      cheese: '🧀',
+      bacon: '🥓',
+      shrimp: '🦐', prawn: '🦐',
+      lobster: '🦞', crab: '🦀'
+    };
+
+    function getFoodIcon(name) {
+      const lower = name.toLowerCase();
+      for (const [keyword, icon] of Object.entries(foodIcons)) {
+        if (lower.includes(keyword)) return icon;
+      }
+      return '🍽️';
+    }
+
+    function loadMeals() {
+      const saved = localStorage.getItem('bitecheck_meals');
+      return saved ? JSON.parse(saved) : [];
+    }
+
+    function saveMeals(meals) {
+      localStorage.setItem('bitecheck_meals', JSON.stringify(meals));
+    }
+
+    function formatTime(timestamp) {
+      return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function updateMealCount(meals) {
+      const count = meals.length;
+      totalCaloriesEl.textContent = `${count} meal${count !== 1 ? 's' : ''}`;
+    }
+
+    function renderMeals() {
+      const meals = loadMeals();
+
+      // Clear list
+      mealsList.innerHTML = '';
+
+      if (meals.length === 0) {
+        mealsList.innerHTML = '<li class="empty-state">No meals logged yet. Start tracking!</li>';
+        updateMealCount([]);
+        return;
+      }
+
+      meals.forEach(meal => {
+        const li = document.createElement('li');
+        li.className = 'meal-item';
+        li.dataset.id = meal.id;
+        li.innerHTML = `
+          <div class="meal-info">
+            <span class="meal-icon">${getFoodIcon(meal.name)}</span>
+            <div class="meal-details">
+              <span class="meal-name">${meal.name}</span>
+              <span class="meal-time">${formatTime(meal.timestamp)}</span>
+            </div>
+          </div>
+          <button class="remove-btn" onclick="removeMeal('${meal.id}')" title="Remove">×</button>
+        `;
+        mealsList.appendChild(li);
+      });
+
+      updateMealCount(meals);
+    }
+
+    function addMeal(name) {
+      const meals = loadMeals();
+      const newMeal = {
+        id: Date.now().toString(),
+        name: name.trim(),
+        timestamp: Date.now()
+      };
+      meals.unshift(newMeal); // Add to beginning
+      saveMeals(meals);
+      renderMeals();
+    }
+
+    function removeMeal(id) {
+      let meals = loadMeals();
+      meals = meals.filter(meal => meal.id !== id);
+      saveMeals(meals);
+      renderMeals();
+    }
+
+    // Make removeMeal available globally
+    window.removeMeal = removeMeal;
+
+    addMealForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = mealNameInput.value;
+
+      if (name) {
+        addMeal(name);
+        mealNameInput.value = '';
+        mealNameInput.focus();
+      }
+    });
+
+    // Initial render
+    renderMeals();
+  </script>
+</body>
+</html>
